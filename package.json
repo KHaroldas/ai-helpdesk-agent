@@ -1,0 +1,35 @@
+{
+  "name": "ai-helpdesk-agent",
+  "version": "1.0.0",
+  "description": "AI agent that handles IT service requests (onboarding, offboarding, password resets, group access) in Microsoft Entra ID via Microsoft Graph, with policy guardrails, human approval and an audit log.",
+  "type": "module",
+  "scripts": {
+    "check-graph": "tsx src/check-graph.ts",
+    "ticket": "tsx src/cli.ts",
+    "eval": "tsx src/eval.ts",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "triage": "tsx src/triage-cli.ts"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@ai-sdk/openai": "^4.0.139",
+    "@azure/identity": "^4.14.1",
+    "@microsoft/microsoft-graph-client": "^3.1.0",
+    "ai": "^7.1.12",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@microsoft/microsoft-graph-types": "^2.43.1",
+    "@types/express": "^5.0.6",
+    "@types/node": "^26.6.12",
+    "tsx": "^4.23.16",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}
