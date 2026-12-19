@@ -9,7 +9,8 @@
     "eval": "tsx src/eval.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "triage": "tsx src/triage-cli.ts"
+    "triage": "tsx src/triage-cli.ts",
+    "resolve": "tsx src/resolve-cli.ts"
   },
   "engines": {
     "node": ">=22"

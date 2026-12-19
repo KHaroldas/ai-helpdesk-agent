@@ -12,6 +12,7 @@ export interface DirectoryUser {
   id: string;
   displayName: string;
   userPrincipalName: string;
+  mail?: string | null;
   department?: string | null;
   jobTitle?: string | null;
   accountEnabled?: boolean | null;
@@ -22,7 +23,7 @@ export interface DirectoryGroup {
   displayName: string;
 }
 
-const USER_FIELDS = "id,displayName,userPrincipalName,department,jobTitle,accountEnabled";
+const USER_FIELDS = "id,displayName,userPrincipalName,mail,department,jobTitle,accountEnabled";
 
 export class Directory {
   constructor(private graph: Client, private cfg: Config) {}
@@ -53,8 +54,24 @@ export class Directory {
     }
   }
 
+  /**
+   * All users in the tenant, following Graph's paging (@odata.nextLink).
+   * Matching is then done in code, so "Kazlauskiene" finds "Kazlauskienė" - Graph's own
+   * filters compare characters exactly. Capped for safety; large tenants would use $search instead.
+   */
+  async listAllUsers(max = 5000): Promise<DirectoryUser[]> {
+    const users: DirectoryUser[] = [];
+    let res = await this.graph.api("/users").select(USER_FIELDS).top(999).get();
+    users.push(...res.value);
+    while (res["@odata.nextLink"] && users.length < max) {
+      res = await this.graph.api(res["@odata.nextLink"]).get();
+      users.push(...res.value);
+    }
+    return users.slice(0, max);
+  }
+
   async listGroups(): Promise<DirectoryGroup[]> {
-    const res = await this.graph.api("/groups").select("id,displayName").top(100).get();
+    const res = await this.graph.api("/groups").select("id,displayName").top(999).get();
     return res.value as DirectoryGroup[];
   }
 
@@ -143,6 +160,23 @@ export function generateTemporaryPassword(): string {
  * Lithuanian letters are converted to plain ASCII (ž -> z, ė -> e) because UPNs
  * should not contain them. The UPN is generated in code, never invented by the LLM.
  */
+export type UpnFormat = "first.last" | "firstlast" | "f.last";
+
+/**
+ * Builds the sign-in name for a new employee in the company's existing format,
+ * e.g. Rūta Vasiliauskaitė -> ruta.vasiliauskaite@ / rutavasiliauskaite@ / r.vasiliauskaite@
+ */
+export function makeUpn(firstName: string, lastName: string, domain: string, format: UpnFormat): string {
+  const part = (s: string) =>
+    s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const f = part(firstName);
+  const l = part(lastName);
+  if (!f || !l) throw new Error(`Cannot build a sign-in name from "${firstName} ${lastName}"`);
+  const local = format === "firstlast" ? f + l : format === "f.last" ? `${f[0]}.${l}` : `${f}.${l}`;
+  return `${local}@${domain}`;
+}
+
+/** Legacy helper used by the first (tool-calling) version; replaced by makeUpn. */
 export function buildUpn(displayName: string, domain: string): string {
   const local = displayName
     .normalize("NFD")
