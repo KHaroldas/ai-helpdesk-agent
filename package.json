@@ -6,7 +6,6 @@
   "scripts": {
     "check-graph": "tsx src/check-graph.ts",
     "ticket": "tsx src/cli.ts",
-    "eval": "tsx src/eval.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "triage": "tsx src/triage-cli.ts",

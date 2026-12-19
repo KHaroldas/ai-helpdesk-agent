@@ -1,7 +1,7 @@
 import { createInterface } from "node:readline/promises";
 import { stdin, stdout } from "node:process";
 import { loadConfig } from "./config.js";
-import { createModel } from "./agent/agent.js";
+import { createModel } from "./llm.js";
 import { triageTicket } from "./triage/triage.js";
 
 /**

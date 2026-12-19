@@ -1,5 +1,5 @@
 import { loadConfig } from "./config.js";
-import { createModel } from "./agent/agent.js";
+import { createModel } from "./llm.js";
 import { createGraphClient } from "./graph/client.js";
 import { Directory } from "./graph/directory.js";
 import { triageTicket } from "./triage/triage.js";

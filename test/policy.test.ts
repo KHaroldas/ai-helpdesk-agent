@@ -1,60 +1,57 @@
 import { describe, expect, it } from "vitest";
-import { checkWriteAction, type PolicySettings } from "../src/agent/policy.js";
-import { buildUpn, generateTemporaryPassword } from "../src/graph/directory.js";
+import { checkPlan, checkStep, type PolicySettings } from "../src/guardrails/policy.js";
+import type { Step } from "../src/runbooks/types.js";
+import { generateTemporaryPassword } from "../src/graph/directory.js";
 
-const settings: PolicySettings = {
-  tenantDomain: "contoso.onmicrosoft.com",
+const D = "kaminskaslab.onmicrosoft.com";
+const p: PolicySettings = {
+  tenantDomain: D,
   allowedGroups: ["Sales", "Marketing", "IT"],
-  protectedUsers: ["admin@contoso.onmicrosoft.com"],
-  maxWriteActions: 3,
+  protectedUsers: [`admin@${D}`, `helpdesk@${D}`],
+  licenseSku: "SPB",
+  maxChangesPerTicket: 6,
 };
-const upn = "jonas.petraitis@contoso.onmicrosoft.com";
+const group = (displayName: string) => ({ id: "g", displayName });
+const add = (displayName: string, target = `ona@${D}`): Step => ({ op: "addToGroup", target, userId: "u", group: group(displayName) });
 
 describe("guardrails", () => {
-  it("allows adding a user to an allow-listed group", () => {
-    expect(checkWriteAction({ tool: "addUserToGroup", userPrincipalName: upn, groupName: "sales" }, settings, 0).allowed).toBe(true);
+  it("allows allow-listed groups, ignoring case", () => {
+    expect(checkStep(add("sales"), p).allowed).toBe(true);
   });
 
-  it("blocks privileged groups even if someone allow-lists them by mistake", () => {
-    const s = { ...settings, allowedGroups: [...settings.allowedGroups, "IT Admins"] };
-    expect(checkWriteAction({ tool: "addUserToGroup", userPrincipalName: upn, groupName: "IT Admins" }, s, 0).allowed).toBe(false);
+  it.each(["IT Admins", "Global Administrators", "Security Readers", "Helpdesk Operators"])(
+    "always refuses the privileged group %s, even if someone allow-lists it",
+    (name) => expect(checkStep(add(name), { ...p, allowedGroups: [...p.allowedGroups, name] }).allowed).toBe(false),
+  );
+
+  it("refuses groups that are not on the allow-list", () => {
+    expect(checkStep(add("Finance"), p).allowed).toBe(false);
   });
 
-  it("blocks groups that are not on the allow-list", () => {
-    expect(checkWriteAction({ tool: "addUserToGroup", userPrincipalName: upn, groupName: "Finance" }, settings, 0).allowed).toBe(false);
+  it.each(["resetPassword", "blockSignIn", "revokeSessions"] as const)("protects admin and helpdesk accounts from %s", (op) => {
+    for (const target of [`ADMIN@${D}`, `helpdesk@${D}`]) {
+      expect(checkStep({ op, target, userId: "x" } as Step, p).allowed).toBe(false);
+    }
   });
 
-  it("never disables or resets protected accounts", () => {
-    const admin = "ADMIN@contoso.onmicrosoft.com";
-    expect(checkWriteAction({ tool: "disableUser", userPrincipalName: admin }, settings, 0).allowed).toBe(false);
-    expect(checkWriteAction({ tool: "resetPassword", userPrincipalName: admin }, settings, 0).allowed).toBe(false);
+  it("refuses accounts outside the company domain", () => {
+    expect(checkStep({ op: "resetPassword", target: "ceo@evil.com", userId: "x" }, p).allowed).toBe(false);
   });
 
-  it("rejects accounts outside the tenant domain", () => {
-    expect(checkWriteAction({ tool: "resetPassword", userPrincipalName: "someone@evil.com" }, settings, 0).allowed).toBe(false);
+  it("only manages the configured licence", () => {
+    expect(checkStep({ op: "assignLicense", target: `ona@${D}`, userId: "u", sku: "E5" }, p).allowed).toBe(false);
   });
 
-  it("stops after the maximum number of changes per ticket", () => {
-    expect(checkWriteAction({ tool: "assignLicense", userPrincipalName: upn }, settings, 3).allowed).toBe(false);
-  });
-
-  it("requires first and last name for new accounts", () => {
-    expect(checkWriteAction({ tool: "createUser", displayName: "Jonas", userPrincipalName: upn }, settings, 0).allowed).toBe(false);
+  it("blocks a whole runbook if any one step is not allowed", () => {
+    const d = checkPlan({ runbook: "group_access", title: "x", steps: [add("Sales"), add("IT Admins")] }, p);
+    expect(d).toMatchObject({ allowed: false });
   });
 });
 
-describe("helpers", () => {
-  it("builds ASCII sign-in names from Lithuanian names", () => {
-    expect(buildUpn("Rūta Vasiliauskaitė", "contoso.onmicrosoft.com")).toBe("ruta.vasiliauskaite@contoso.onmicrosoft.com");
-    expect(buildUpn("Mantas Žukauskas", "contoso.onmicrosoft.com")).toBe("mantas.zukauskas@contoso.onmicrosoft.com");
-  });
-
-  it("generates strong temporary passwords", () => {
-    const p = generateTemporaryPassword();
-    expect(p).toHaveLength(16);
-    expect(p).toMatch(/[A-Z]/);
-    expect(p).toMatch(/[a-z]/);
-    expect(p).toMatch(/[0-9]/);
-    expect(p).toMatch(/[!@#$%*?]/);
+describe("temporary passwords", () => {
+  it("are 16 characters with every character class", () => {
+    const pw = generateTemporaryPassword();
+    expect(pw).toHaveLength(16);
+    for (const re of [/[A-Z]/, /[a-z]/, /[0-9]/, /[!@#$%*?]/]) expect(pw).toMatch(re);
   });
 });

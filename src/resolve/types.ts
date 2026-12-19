@@ -23,7 +23,11 @@ export type IssueCode =
   | "GROUP_NOT_FOUND"
   | "ACCOUNT_EXISTS"
   | "ACCOUNT_DISABLED"
-  | "OUT_OF_SCOPE";
+  | "OUT_OF_SCOPE"
+  // added by the pipeline after resolving:
+  | "BLOCKED_BY_POLICY"
+  | "TOO_MANY_CHANGES"
+  | "SUSPICIOUS";
 
 export interface Issue {
   code: IssueCode;

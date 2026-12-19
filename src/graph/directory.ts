@@ -113,22 +113,45 @@ export class Directory {
     return (res.value as { id: string }[]).some((g) => g.id === groupId);
   }
 
-  /** Assigns the configured licence (by SKU part number, e.g. "SPB" = Business Premium). */
-  async assignLicense(userId: string, skuPartNumber: string): Promise<void> {
-    const skus = await this.graph.api("/subscribedSkus").get();
-    const sku = (skus.value as { skuId: string; skuPartNumber: string }[]).find(
-      (s) => s.skuPartNumber.toLowerCase() === skuPartNumber.toLowerCase(),
-    );
-    if (!sku) throw new Error(`Licence ${skuPartNumber} not found in this tenant`);
-    await this.graph.api(`/users/${userId}/assignLicense`).post({
-      addLicenses: [{ skuId: sku.skuId, disabledPlans: [] }],
-      removeLicenses: [],
-    });
+  private skuIds = new Map<string, string>();
+
+  /** Looks up a licence's ID by its part number (e.g. "SPB" = Business Premium). Cached. */
+  async getSkuId(skuPartNumber: string): Promise<string> {
+    const key = skuPartNumber.toLowerCase();
+    if (!this.skuIds.has(key)) {
+      const skus = await this.graph.api("/subscribedSkus").select("skuId,skuPartNumber").get();
+      for (const s of skus.value as { skuId: string; skuPartNumber: string }[]) {
+        this.skuIds.set(s.skuPartNumber.toLowerCase(), s.skuId);
+      }
+    }
+    const id = this.skuIds.get(key);
+    if (!id) throw new Error(`Licence ${skuPartNumber} not found in this tenant`);
+    return id;
   }
 
-  /** Offboarding: block sign-in and end every active session immediately. */
-  async disableUser(userId: string): Promise<void> {
+  async hasLicense(userId: string, skuPartNumber: string): Promise<boolean> {
+    const skuId = await this.getSkuId(skuPartNumber);
+    const user = await this.graph.api(`/users/${userId}`).select("assignedLicenses").get();
+    return (user.assignedLicenses as { skuId: string }[]).some((l) => l.skuId === skuId);
+  }
+
+  async assignLicense(userId: string, skuPartNumber: string): Promise<void> {
+    const skuId = await this.getSkuId(skuPartNumber);
+    await this.graph.api(`/users/${userId}/assignLicense`).post({ addLicenses: [{ skuId, disabledPlans: [] }], removeLicenses: [] });
+  }
+
+  async removeLicense(userId: string, skuPartNumber: string): Promise<void> {
+    const skuId = await this.getSkuId(skuPartNumber);
+    await this.graph.api(`/users/${userId}/assignLicense`).post({ addLicenses: [], removeLicenses: [skuId] });
+  }
+
+  /** Offboarding step 1: the account can no longer sign in (it is kept, never deleted). */
+  async blockSignIn(userId: string): Promise<void> {
     await this.graph.api(`/users/${userId}`).patch({ accountEnabled: false });
+  }
+
+  /** Offboarding step 2: sessions already open on phones and laptops are ended immediately. */
+  async revokeSessions(userId: string): Promise<void> {
     await this.graph.api(`/users/${userId}/revokeSignInSessions`).post({});
   }
 

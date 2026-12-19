@@ -1,35 +1,43 @@
-import { appendFileSync, mkdirSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
 
 /**
  * Audit log: one JSON line per event, tagged with the ticket ID.
- * It answers "who changed what, when, and why" for every action the agent
- * proposed, executed, or was stopped from doing. Secrets (passwords) are never logged.
+ * It answers "who changed what, when, why - and who approved it" for every action the agent
+ * planned, executed, skipped or was stopped from doing. Secrets (passwords) are never logged.
  */
 export type AuditStatus =
-  | "read"
+  | "received"
+  | "suspicious" // stopped after triage: possible prompt injection
+  | "question" // waiting for the requester
+  | "escalated" // handed to a human in IT
+  | "planned"
   | "blocked" // stopped by a guardrail
-  | "planned" // dry run: would have been executed
-  | "denied" // rejected by the human operator
+  | "approved"
+  | "rejected"
   | "executed"
-  | "failed"
-  | "asked_for_info"
-  | "escalated";
+  | "skipped" // already in the wanted state
+  | "failed";
 
 export interface AuditEntry {
   ts: string;
   ticketId: string;
-  tool: string;
+  action: string;
   status: AuditStatus;
-  input?: unknown;
+  target?: string;
   detail?: string;
+  by?: string;
 }
 
 export class AuditLog {
   readonly entries: AuditEntry[] = [];
 
   constructor(private filePath: string | null = "audit/audit.jsonl") {
-    if (filePath) mkdirSync(dirname(filePath), { recursive: true });
+    if (!filePath) return;
+    mkdirSync(dirname(filePath), { recursive: true });
+    if (existsSync(filePath)) {
+      for (const line of readFileSync(filePath, "utf8").split("\n")) if (line.trim()) this.entries.push(JSON.parse(line));
+    }
   }
 
   record(entry: Omit<AuditEntry, "ts">): AuditEntry {
@@ -37,5 +45,9 @@ export class AuditLog {
     this.entries.push(full);
     if (this.filePath) appendFileSync(this.filePath, JSON.stringify(full) + "\n", "utf8");
     return full;
+  }
+
+  forTicket(ticketId: string): AuditEntry[] {
+    return this.entries.filter((e) => e.ticketId === ticketId);
   }
 }
