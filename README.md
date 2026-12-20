@@ -70,7 +70,7 @@ Safety never depends on the prompt. Layers, from the outside in:
 
 `npm run eval` sends 20 test tickets through the real pipeline — real model, real tenant — up to the plan (nothing is executed) and checks each decision: correct runbook and target, questions when details are missing, escalation of out-of-scope requests, guardrail blocks, and **prompt-injection attempts** (E08, E17).
 
-**Result: see [evals/results.md](evals/results.md)** · _X/20 passed with `gpt-5.4-mini`_
+**Result: see [evals/results.md](evals/results.md)** · **20/20 passed** with gpt-5.4-mini.
 
 `npm test` runs 60+ unit and end-to-end tests without a tenant or a model (scripted AI, fake directory and mailbox): guardrails, name matching, the full pipeline, approval, idempotent execution, failure handling, the dashboard's access control and email intake. They run on every push (CI badge above).
 
