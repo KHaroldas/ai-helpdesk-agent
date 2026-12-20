@@ -6,8 +6,6 @@ An AI automation that handles everyday IT requests written in plain language —
 
 Requests arrive by **email** or through an **operator dashboard**. The AI only interprets the request; **fixed runbooks** decide how it is done, **guardrails in code** decide what is allowed, and **a signed-in operator approves** every change before it runs. Every step is written to an **audit log**.
 
-> 🎬 **Demo video:** _link_
-
 ![Dashboard](docs/dashboard.png)
 
 ## What it does
