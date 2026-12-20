@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "triage": "tsx src/triage-cli.ts",
     "resolve": "tsx src/resolve-cli.ts",
-    "start": "tsx src/server.ts"
+    "start": "tsx src/server.ts",
+    "eval": "tsx src/eval.ts"
   },
   "engines": {
     "node": ">=22"
