@@ -27,6 +27,15 @@ const ConfigSchema = z.object({
   LICENSE_SKU: z.string().default("SPB"),
   MAX_WRITE_ACTIONS: z.coerce.number().int().positive().default(6),
   USAGE_LOCATION: z.string().length(2).default("LT"),
+  // --- Web dashboard ---
+  PORT: z.coerce.number().int().positive().default(3000),
+  // Listen on this machine only. The dashboard is an admin tool, never exposed to the network.
+  HOST: z.string().default("127.0.0.1"),
+  // Second app registration used only to sign operators in (OpenID Connect)
+  DASHBOARD_CLIENT_ID: z.string().optional(),
+  DASHBOARD_CERT_PATH: z.string().optional(),
+  // App role an operator must have (assigned via the "Helpdesk Operators" group)
+  OPERATOR_ROLE: z.string().default("Helpdesk.Operator"),
   // How new sign-in names are built, to match the company's existing convention
   UPN_FORMAT: z.enum(["first.last", "firstlast", "f.last"]).default("first.last"),
 });
