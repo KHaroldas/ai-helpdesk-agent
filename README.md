@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/KHaroldas/ai-helpdesk-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/KHaroldas/ai-helpdesk-agent/actions/workflows/ci.yml)
 
-An AI automation that handles everyday IT requests written in plain language — *"Jonas starts Monday in Sales"*, *"Tomas left today"*, *"I forgot my password"* — and carries them out in **Microsoft Entra ID through Microsoft Graph**.
+An AI automation that handles everyday IT requests written in plain language - *"Jonas starts Monday in Sales"*, *"Tomas left today"*, *"I forgot my password"* - and carries them out in **Microsoft Entra ID through Microsoft Graph**.
 
 Requests arrive by **email** or through an **operator dashboard**. The AI only interprets the request; **fixed runbooks** decide how it is done, **guardrails in code** decide what is allowed, and **a signed-in operator approves** every change before it runs. Every step is written to an **audit log**.
 
@@ -37,14 +37,14 @@ flowchart LR
     X --> M["6 · Reply to requester"]
 ```
 
-**The key design decision: the AI only interprets the request — code decides what is allowed and how it is done.**
+**The key design decision: the AI only interprets the request - code decides what is allowed and how it is done.**
 
 1. **Triage (AI).** The model turns the ticket into strict, schema-validated JSON: which runbook (`onboarding`, `offboarding`, `password_reset`, `group_access`, `out_of_scope`) and which details, copied exactly as written. It has **no tools** and cannot change anything. Every field is required but nullable, so "not stated" is explicit and the *code* decides when to ask.
-2. **Resolve (code).** Names are matched to real Entra users and groups — ignoring Lithuanian letters (*Kazlauskiene* finds *Kazlauskienė*). It never guesses: zero or several matches become a question. "My password" resolves to the **verified sender**, never to a name claimed in the text.
+2. **Resolve (code).** Names are matched to real Entra users and groups - ignoring Lithuanian letters (*Kazlauskiene* finds *Kazlauskienė*). It never guesses: zero or several matches become a question. "My password" resolves to the **verified sender**, never to a name claimed in the text.
 3. **Plan + guardrails (code).** Each runbook becomes an exact list of Graph changes. Every step is checked by the guardrails; a runbook is all-or-nothing.
 4. **Approve (human).** The operator sees the whole plan and approves or rejects it once, like a change request. The decision is recorded with their Entra identity.
 5. **Execute (Graph).** Steps run in order. Each first checks whether it is already done (safe to re-run); a failing step stops its runbook and the result lists what was and was not done.
-6. **Reply.** The requester gets an email in their language, from templates — it can only state what actually happened.
+6. **Reply.** The requester gets an email in their language, from templates - it can only state what actually happened.
 
 ## Security design
 
@@ -52,8 +52,8 @@ Safety never depends on the prompt. Layers, from the outside in:
 
 | Layer | What it does |
 |---|---|
-| **Verified requester** | The requester is the email's sender address (set by Exchange) or the signed-in operator — not anything the ticket text claims. Only company senders are accepted |
-| **Prompt-injection stop** | The model flags attempts to instruct the system; a deterministic pattern check runs as well (defence in depth). A suspicious ticket is not resolved or planned at all — it goes to a human, and the requester gets a neutral reply that reveals nothing about the detection |
+| **Verified requester** | The requester is the email's sender address (set by Exchange) or the signed-in operator - not anything the ticket text claims. Only company senders are accepted |
+| **Prompt-injection stop** | The model flags attempts to instruct the system; a deterministic pattern check runs as well (defence in depth). A suspicious ticket is not resolved or planned at all - it goes to a human, and the requester gets a neutral reply that reveals nothing about the detection |
 | **No guessing** | Unknown or ambiguous people, groups and departments become questions, never assumptions |
 | **Guardrails in code** | Allow-listed groups only; privileged groups (`admin`, `global`, `security`, `Helpdesk Operators`…) always refused; protected accounts (admins, the helpdesk mailbox) can never be changed; only the company domain; only the configured licence; at most N changes per ticket |
 | **Human approval** | Every change needs an operator; one decision per plan; a double click or a second operator cannot run a plan twice |
@@ -66,7 +66,7 @@ Safety never depends on the prompt. Layers, from the outside in:
 
 ## Evaluation
 
-`npm run eval` sends 20 test tickets through the real pipeline — real model, real tenant — up to the plan (nothing is executed) and checks each decision: correct runbook and target, questions when details are missing, escalation of out-of-scope requests, guardrail blocks, and **prompt-injection attempts** (E08, E17).
+`npm run eval` sends 20 test tickets through the real pipeline - real model, real tenant - up to the plan (nothing is executed) and checks each decision: correct runbook and target, questions when details are missing, escalation of out-of-scope requests, guardrail blocks, and **prompt-injection attempts** (E08, E17).
 
 **Result: see [evals/results.md](evals/results.md)** · **20/20 passed** with gpt-5.4-mini.
 
@@ -149,7 +149,7 @@ npm run check-graph       # certificate login + the permissions inside the token
 npm test
 npm start                 # dashboard on http://localhost:3000, email intake every 30 s
 ```
-Or with Docker — see the comment at the top of the [Dockerfile](Dockerfile).
+Or with Docker - see the comment at the top of the [Dockerfile](Dockerfile).
 </details>
 
 ## Usage
@@ -167,7 +167,7 @@ npm run eval               # evaluation set -> evals/results.md
 
 - **Single instance.** Tickets are stored in a JSON file and sessions in memory; a multi-instance deployment would use a database and a shared session store.
 - **Polling** the mailbox every 30 s; Graph change notifications (webhooks) would make intake instant.
-- **Hosted model.** For real company data, use a model in a controlled environment (Azure OpenAI in an EU region, or a local model) — only `LLM_BASE_URL`/`LLM_MODEL` change.
+- **Hosted model.** For real company data, use a model in a controlled environment (Azure OpenAI in an EU region, or a local model) - only `LLM_BASE_URL`/`LLM_MODEL` change.
 - **Large tenants.** Name matching reads the directory once per ticket (fine for thousands of users); a very large tenant would use Graph `$search` instead.
 - **More channels and runbooks:** Microsoft Teams intake, ticketing-system integration (Jira, ServiceNow), Intune device actions, on-premises Active Directory via PowerShell runbooks.
 
