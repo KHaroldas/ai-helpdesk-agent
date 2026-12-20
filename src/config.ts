@@ -27,6 +27,9 @@ const ConfigSchema = z.object({
   LICENSE_SKU: z.string().default("SPB"),
   MAX_WRITE_ACTIONS: z.coerce.number().int().positive().default(6),
   USAGE_LOCATION: z.string().length(2).default("LT"),
+  // --- Email intake (optional): shared mailbox the agent reads tickets from and replies with ---
+  HELPDESK_MAILBOX: z.string().email().optional(),
+  MAIL_POLL_SECONDS: z.coerce.number().int().min(10).default(30),
   // --- Web dashboard ---
   PORT: z.coerce.number().int().positive().default(3000),
   // Listen on this machine only. The dashboard is an admin tool, never exposed to the network.

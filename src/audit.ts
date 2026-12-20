@@ -17,7 +17,9 @@ export type AuditStatus =
   | "rejected"
   | "executed"
   | "skipped" // already in the wanted state
-  | "failed";
+  | "failed"
+  | "ignored" // email not turned into a ticket (external sender, auto-reply...)
+  | "replied"; // email sent to the requester
 
 export interface AuditEntry {
   ts: string;

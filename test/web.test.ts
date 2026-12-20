@@ -6,7 +6,8 @@ import { request as httpRequest, type Server } from "node:http";
 import express from "express";
 import { createApp } from "../src/web/app.js";
 import { requireRole } from "../src/web/auth.js";
-import { TicketStore } from "../src/web/store.js";
+import { TicketStore } from "../src/tickets/store.js";
+import { TicketService } from "../src/tickets/service.js";
 import { AuditLog } from "../src/audit.js";
 import type { PlannedTicket } from "../src/pipeline/pipeline.js";
 
@@ -34,10 +35,12 @@ beforeAll(async () => {
     res.json({ ok: true });
   });
   const app = createApp({
-    store: new TicketStore(dataFile),
+    tickets: new TicketService({
+      store: new TicketStore(dataFile),
+      plan: async ({ id }) => planned(id),
+      execute: async (_t, d) => ({ status: d.approved ? "completed" : "rejected", approvedBy: d.by, runbooks: [], operatorNotes: d.approved ? ["Temporary password for ona@contoso.com: Secret-123!"] : [] }),
+    }),
     audit: new AuditLog(null),
-    plan: async ({ id }) => planned(id),
-    execute: async (_t, d) => ({ status: d.approved ? "completed" : "rejected", approvedBy: d.by, runbooks: [], operatorNotes: d.approved ? ["Temporary password for ona@contoso.com: Secret-123!"] : [] }),
     auth: { routes: testAuth, requireOperator: requireRole(ROLE) },
     tenantDomain: "contoso.com",
     baseUrl: "http://localhost:0",

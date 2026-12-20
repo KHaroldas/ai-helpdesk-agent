@@ -3,21 +3,15 @@ import express, { type Request, type Response, type NextFunction, type Router } 
 import session from "express-session";
 import { z } from "zod";
 import type { AuditLog } from "../audit.js";
-import type { ApprovalDecision } from "../pipeline/approval.js";
-import { newTicketId, type ExecutedTicket, type PlannedTicket } from "../pipeline/pipeline.js";
-import type { Requester } from "../resolve/resolver.js";
 import { describeIssue } from "../messages.js";
 import { describeStep } from "../runbooks/types.js";
 import type { AuthMiddleware } from "./auth.js";
-import type { TicketRecord, TicketStore } from "./store.js";
+import type { TicketRecord, TicketStore } from "../tickets/store.js";
+import type { TicketService } from "../tickets/service.js";
 
 export interface AppDeps {
-  store: TicketStore;
+  tickets: TicketService;
   audit: AuditLog;
-  /** Steps 1-3 (read-only). */
-  plan(input: { id: string; text: string; requester: Requester | null }): Promise<PlannedTicket>;
-  /** Steps 4-5 with the operator's decision already made in the browser. */
-  execute(ticket: PlannedTicket, decision: ApprovalDecision): Promise<ExecutedTicket>;
   auth: { routes?: Router; requireOperator: AuthMiddleware };
   tenantDomain: string;
   baseUrl: string;
@@ -41,6 +35,7 @@ const NewTicket = z.object({
  *   text contained HTML/JS it could not execute (the page also renders all text as plain text).
  */
 export function createApp(deps: AppDeps) {
+  const store = deps.tickets.store;
   const app = express();
   app.disable("x-powered-by");
 
@@ -92,13 +87,13 @@ export function createApp(deps: AppDeps) {
   });
 
   api.get("/tickets", (_req, res) => {
-    res.json(deps.store.list().map((t) => summary(t)));
+    res.json(store.list().map((t) => summary(t)));
   });
 
   api.get("/tickets/:id", (req, res) => {
-    const t = deps.store.get(req.params.id as string);
+    const t = store.get(req.params.id as string);
     if (!t) return void res.status(404).json({ error: "not_found" });
-    res.json(detail(t, deps.store, deps.audit));
+    res.json(detail(t, store, deps.audit));
   });
 
   api.post("/tickets", sameOrigin, (req, res) => {
@@ -108,45 +103,26 @@ export function createApp(deps: AppDeps) {
     if (requesterEmail && !requesterEmail.toLowerCase().endsWith(`@${deps.tenantDomain.toLowerCase()}`)) {
       return void res.status(400).json({ error: "invalid", details: ["Requester must be a company email address"] });
     }
-    const now = new Date().toISOString();
-    const record: TicketRecord = {
-      id: newTicketId(), source: "web", text,
+    const { record } = deps.tickets.create({
+      source: "web",
+      text,
       requester: requesterEmail ? { name: requesterEmail, email: requesterEmail } : null,
-      createdBy: req.session.operator!.username, createdAt: now, updatedAt: now, state: "planning",
-    };
-    deps.store.save(record);
-    res.status(202).json({ id: record.id });
-
+      createdBy: req.session.operator!.username,
+    });
     // Planning takes a few seconds (AI + Graph reads); the page polls for the result.
-    deps
-      .plan({ id: record.id, text, requester: record.requester })
-      .then((planned) => deps.store.save({ ...record, planned, state: planned.status }))
-      .catch((e) => deps.store.save({ ...record, state: "error", error: errorText(e) }));
+    res.status(202).json({ id: record.id });
   });
 
   const decide = (approved: boolean) => (req: Request, res: Response) => {
-    const t = deps.store.get(req.params.id as string);
-    if (!t) return void res.status(404).json({ error: "not_found" });
-    if (t.state !== "awaiting_approval" || !t.planned) return void res.status(409).json({ error: "not_awaiting_approval", state: t.state });
-    const by = req.session.operator!.username;
-
-    // Set the state first: a double click or a second operator cannot run the same plan twice.
-    deps.store.save({ ...t, state: approved ? "executing" : "rejected" });
+    const r = deps.tickets.decide(req.params.id as string, { approved, by: req.session.operator!.username });
+    if (!r.ok) return void res.status(r.reason === "not_found" ? 404 : 409).json({ error: r.reason });
     res.status(202).json({ ok: true });
-
-    deps
-      .execute(t.planned, { approved, by })
-      .then(({ operatorNotes, ...execution }) => {
-        deps.store.setNotes(t.id, operatorNotes);
-        deps.store.save({ ...deps.store.get(t.id)!, execution, state: execution.status });
-      })
-      .catch((e) => deps.store.save({ ...deps.store.get(t.id)!, state: "error", error: errorText(e) }));
   };
   api.post("/tickets/:id/approve", sameOrigin, decide(true));
   api.post("/tickets/:id/reject", sameOrigin, decide(false));
 
   api.post("/tickets/:id/dismiss-notes", sameOrigin, (req, res) => {
-    deps.store.dismissNotes(req.params.id as string);
+    store.dismissNotes(req.params.id as string);
     res.json({ ok: true });
   });
 
@@ -158,8 +134,6 @@ export function createApp(deps: AppDeps) {
   });
   return app;
 }
-
-const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 function summary(t: TicketRecord) {
   return {
